@@ -14,8 +14,8 @@ import { SpaceShowcaseCarousel } from './components/SpaceShowcaseCarousel';
 import { BudgetCalculator } from './components/BudgetCalculator';
 import { ScrollIntroHero } from './components/ScrollIntroHero';
 import { ShowcaseCategorySlug, getShowcaseGalleryBySlug } from './data/showcaseGalleries';
-import ownerImage from '../Soham.png';
-import coFounderImage from '../Sattam.jpeg';
+import ownerImage from '../Soham_new.png';
+import coFounderImage from '../Sattam_new.png';
 import logoImage from '../logo.jpeg';
 import p1Image from '../P1.png';
 import p2Image from '../P2.png';
@@ -686,7 +686,7 @@ export default function App() {
                 <img
                   src={coFounderImage}
                   alt="Sattam Bhattacharyya - Co-Founder, NRB DESIGN"
-                  className="w-full h-full object-cover object-[50%_24%] scale-[1.28] origin-[50%_30%] group-hover:scale-[1.33] transition-transform duration-500"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                 />
               </div>
             </div>
