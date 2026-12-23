@@ -37,6 +37,8 @@ import {
   BedTypeOption,
   CeilingDesignOption,
   CeilingProfileOption,
+  COLLECTION_TIER_OPTIONS,
+  CollectionTierId,
   KITCHEN_FINISH_OPTIONS,
   KITCHEN_SHAPE_INFO,
   KitchenFinishOption,
@@ -94,6 +96,7 @@ const createSessionId = () =>
 
 export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEstimate }) => {
   const [state, setState] = useState<PlannerState>(() => createInitialPlannerState('2bhk'));
+  const [selectedTier, setSelectedTier] = useState<CollectionTierId>('smart');
   const [step, setStep] = useState<number>(1);
   const [kitchenStructureOpen, setKitchenStructureOpen] = useState(true);
   const [kitchenFinishOpen, setKitchenFinishOpen] = useState(true);
@@ -121,7 +124,10 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
   const lastSavedSignatureRef = useRef<string>('');
   const hasInteractedRef = useRef<boolean>(false);
 
-  const estimate = useMemo(() => calculateHomeBudget(state), [state]);
+  const estimate = useMemo(
+    () => calculateHomeBudget(state, selectedTier),
+    [state, selectedTier]
+  );
 
   const validateContact = useCallback(
     (nameVal = clientName, phoneVal = clientPhone): {
@@ -185,6 +191,7 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
 
       const signature = JSON.stringify({
         ...coreSnapshot,
+        selectedTier,
         milestone: force ? stage : 'sync',
       });
 
@@ -218,7 +225,7 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
         }
       }
     },
-    [clientName, clientPhone, clientEmail, leadNotes, state, estimate, validateContact]
+    [clientName, clientPhone, clientEmail, leadNotes, state, selectedTier, estimate, validateContact]
   );
 
   // Automatically persist selection updates after 2.5s whenever valid Name & Phone are filled
@@ -232,7 +239,7 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
     }, 2500);
 
     return () => window.clearTimeout(timer);
-  }, [state, clientName, clientPhone, clientEmail, step, validateContact, savePlannerSnapshot]);
+  }, [state, selectedTier, clientName, clientPhone, clientEmail, step, validateContact, savePlannerSnapshot]);
 
   const scrollToWizard = () => {
     wizardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -302,6 +309,7 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
 
   const handleReset = () => {
     setState(createInitialPlannerState('2bhk'));
+    setSelectedTier('smart');
     setStep(1);
     setKitchenStructureOpen(true);
     setKitchenFinishOpen(true);
@@ -2100,7 +2108,7 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
                     <div className="bg-[#242321] text-[#f7f5f2] rounded-2xl p-6 sm:p-8 md:p-10 space-y-8 border border-[#3a3532]">
                       <div className="text-center space-y-2 pb-6 border-b border-[#b3957b]/40">
                         <p className="text-[11px] uppercase tracking-[0.26em] text-[#c5a46d] font-bold">
-                          YOUR NRB HOME BUDGET ESTIMATE
+                          YOUR NRB HOME BUDGET ESTIMATE · {COLLECTION_TIER_OPTIONS[selectedTier].name.toUpperCase()}
                         </p>
                         <p className="font-['Playfair_Display',serif] text-3xl sm:text-4xl md:text-5xl font-bold text-white tabular-nums">
                           {estimate.minTotal === estimate.maxTotal
@@ -2115,6 +2123,97 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
                         <p className="text-[11px] text-stone-400">
                           Indicative estimate only · Not an actual NRB quotation
                         </p>
+                      </div>
+
+                      {/* NRB SMART / SIGNATURE / BESPOKE PRICE COMPARISON */}
+                      <div className="space-y-4 pb-6 border-b border-[#b3957b]/40">
+                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                          <div>
+                            <h4 className="font-['Playfair_Display',serif] text-xl sm:text-2xl text-white">
+                              Compare Collections
+                            </h4>
+                            <p className="text-xs text-stone-400 mt-1">
+                              See how your exact selected scope compares across NRB Smart, NRB Signature, and NRB Bespoke. Select a tier to update your estimate.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          {estimate.tierEstimates.map((tier) => {
+                            const isSelected = selectedTier === tier.id;
+                            return (
+                              <button
+                                key={tier.id}
+                                type="button"
+                                onClick={() => {
+                                  hasInteractedRef.current = true;
+                                  setSelectedTier(tier.id);
+                                }}
+                                className={`relative text-left rounded-xl p-5 border transition-all cursor-pointer flex flex-col justify-between gap-4 ${
+                                  isSelected
+                                    ? 'bg-[#c5a46d]/15 border-[#c5a46d] ring-1 ring-[#c5a46d]'
+                                    : 'bg-white/[0.04] border-white/15 hover:border-[#c5a46d]/60 hover:bg-white/[0.07]'
+                                }`}
+                              >
+                                <div className="space-y-3">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div>
+                                      <p className="text-[11px] uppercase tracking-[0.2em] font-bold text-[#c5a46d]">
+                                        {tier.name}
+                                      </p>
+                                      <p className="text-xs text-stone-300 mt-0.5">{tier.subtitle}</p>
+                                    </div>
+                                    {isSelected ? (
+                                      <span className="w-6 h-6 rounded-full bg-[#c5a46d] text-[#1a1817] flex items-center justify-center shrink-0">
+                                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                                      </span>
+                                    ) : tier.badge ? (
+                                      <span className="text-[10px] uppercase tracking-wider font-semibold text-[#ebd59d] border border-[#c5a46d]/40 px-2 py-0.5 rounded shrink-0">
+                                        {tier.badge}
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  <div className="pt-2 border-t border-white/10">
+                                    <p className="font-['Playfair_Display',serif] text-2xl sm:text-[26px] font-bold text-white tabular-nums">
+                                      {formatINRFull(tier.total)}
+                                    </p>
+                                    <div className="flex items-center justify-between gap-2 mt-1">
+                                      <span className="text-xs font-semibold text-[#c5a46d] tabular-nums">
+                                        {formatINRLakhs(tier.total)}
+                                      </span>
+                                      <span className="text-[11px] text-stone-400 tabular-nums">
+                                        {tier.diffFromSmart === 0
+                                          ? 'Base estimate'
+                                          : `+${formatINRLakhs(tier.diffFromSmart)} vs Smart`}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <ul className="space-y-1.5 pt-2 border-t border-white/10">
+                                    {tier.highlights.map((pt) => (
+                                      <li key={pt} className="flex items-start gap-2 text-xs text-stone-300">
+                                        <Check className="w-3.5 h-3.5 text-[#c5a46d] shrink-0 mt-0.5" />
+                                        <span>{pt}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+
+                                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                                  <span className="text-stone-400">{tier.timeline}</span>
+                                  <span
+                                    className={`font-bold uppercase tracking-wider ${
+                                      isSelected ? 'text-[#ebd59d]' : 'text-stone-300'
+                                    }`}
+                                  >
+                                    {isSelected ? 'Selected' : 'Select'}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       <div className="space-y-4">
@@ -2149,7 +2248,7 @@ export const BudgetCalculator: React.FC<BudgetCalculatorProps> = ({ onBookWithEs
 
                       <div className="pt-5 border-t border-[#b3957b]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <span className="text-base sm:text-lg font-semibold text-white">
-                          Estimated Investment
+                          Estimated Investment ({COLLECTION_TIER_OPTIONS[selectedTier].name})
                         </span>
                         <span className="font-['Playfair_Display',serif] text-2xl sm:text-3xl font-bold text-[#c5a46d] tabular-nums">
                           {estimate.minTotal === estimate.maxTotal

@@ -23,6 +23,8 @@ export type CeilingProfileOption = 'normal' | 'peripheral';
 export type CeilingDesignOption = 'plain' | 'design';
 export type WashroomRenovationOption = 'none' | 'wall-tiles' | 'floor-tiles' | 'both';
 
+export type CollectionTierId = 'smart' | 'signature' | 'bespoke';
+
 export type AdditionalServiceId =
   | 'flooring'
   | 'plumbing'
@@ -141,7 +143,20 @@ export interface BreakdownLine {
   maxAmount: number;
 }
 
+export interface TierEstimateSummary {
+  id: CollectionTierId;
+  name: string;
+  subtitle: string;
+  badge?: string;
+  multiplier: number;
+  total: number;
+  diffFromSmart: number;
+  timeline: string;
+  highlights: string[];
+}
+
 export interface EstimateOutput {
+  selectedTier: CollectionTierId;
   minTotal: number;
   maxTotal: number;
   timeline: string;
@@ -150,7 +165,62 @@ export interface EstimateOutput {
   excludedItems: string[];
   scopeSummary: { label: string; value: string }[];
   summaryText: string;
+  tierEstimates: TierEstimateSummary[];
 }
+
+export const COLLECTION_TIER_OPTIONS: Record<
+  CollectionTierId,
+  {
+    id: CollectionTierId;
+    name: string;
+    subtitle: string;
+    badge?: string;
+    multiplier: number;
+    timelineExtra: string;
+    highlights: string[];
+  }
+> = {
+  smart: {
+    id: 'smart',
+    name: 'NRB Smart',
+    subtitle: 'Practical & Functional',
+    multiplier: 1.0,
+    timelineExtra: '',
+    highlights: [
+      'BWR plywood & HDMR core',
+      'Branded soft-close hardware',
+      'Matt & gloss laminate finishes',
+      'Clean, purposeful detailing',
+    ],
+  },
+  signature: {
+    id: 'signature',
+    name: 'NRB Signature',
+    subtitle: 'Refined & Personalised',
+    badge: 'Most Chosen',
+    multiplier: 1.28,
+    timelineExtra: '+10–15 Days',
+    highlights: [
+      'Calibrated BWP & HDHMR core',
+      'Hettich / Hafele hardware',
+      'Fluted louvers, acrylic & PU accents',
+      'Cove & profile lighting details',
+    ],
+  },
+  bespoke: {
+    id: 'bespoke',
+    name: 'NRB Bespoke',
+    subtitle: 'Custom & Distinctive',
+    multiplier: 1.65,
+    timelineExtra: '+25–30 Days',
+    highlights: [
+      'IS 710 Marine Grade core',
+      'Blum / Salice imported systems',
+      'Natural veneers, stone & PU lacquer',
+      'Artisan metalwork & smart lighting',
+    ],
+  },
+};
 
 export const PLANNER_MEDIA = {
   hero: heroImg,
@@ -462,7 +532,12 @@ export function formatINRLakhs(amount: number): string {
   return formatINRFull(amount);
 }
 
-export function calculateHomeBudget(state: PlannerState): EstimateOutput {
+export function calculateHomeBudget(
+  state: PlannerState,
+  selectedTier: CollectionTierId = 'smart'
+): EstimateOutput {
+  const tierConfig = COLLECTION_TIER_OPTIONS[selectedTier];
+  const tierMultiplier = tierConfig.multiplier;
   const breakdown: BreakdownLine[] = [];
   const addLine = (
     id: string,
@@ -834,8 +909,42 @@ export function calculateHomeBudget(state: PlannerState): EstimateOutput {
     );
   }
 
-  const minTotal = breakdown.reduce((acc, item) => acc + item.minAmount, 0);
-  const maxTotal = breakdown.reduce((acc, item) => acc + item.maxAmount, 0);
+  const baseTotal = breakdown.reduce((acc, item) => acc + item.minAmount, 0);
+  const roundToThousand = (val: number) => Math.round(val / 1000) * 1000;
+
+  const baseTimeline = BHK_PRESETS[state.bhk].timeline;
+  const tierEstimates: TierEstimateSummary[] = (
+    ['smart', 'signature', 'bespoke'] as CollectionTierId[]
+  ).map((tierId) => {
+    const cfg = COLLECTION_TIER_OPTIONS[tierId];
+    const scaled =
+      tierId === 'smart' ? baseTotal : roundToThousand(baseTotal * cfg.multiplier);
+    return {
+      id: tierId,
+      name: cfg.name,
+      subtitle: cfg.subtitle,
+      badge: cfg.badge,
+      multiplier: cfg.multiplier,
+      total: scaled,
+      diffFromSmart: Math.max(0, scaled - baseTotal),
+      timeline: cfg.timelineExtra ? `${baseTimeline} (${cfg.timelineExtra})` : baseTimeline,
+      highlights: cfg.highlights,
+    };
+  });
+
+  const activeTierSummary =
+    tierEstimates.find((t) => t.id === selectedTier) ?? tierEstimates[0];
+
+  const scaledBreakdown: BreakdownLine[] =
+    selectedTier === 'smart'
+      ? breakdown
+      : breakdown.map((item) => {
+          const scaledAmt = roundToThousand(item.minAmount * tierMultiplier);
+          return { ...item, minAmount: scaledAmt, maxAmount: scaledAmt };
+        });
+
+  const minTotal = activeTierSummary.total;
+  const maxTotal = activeTierSummary.total;
 
   const locationDisplay =
     state.location === 'Other' && state.customLocation.trim()
@@ -848,9 +957,10 @@ export function calculateHomeBudget(state: PlannerState): EstimateOutput {
     PROPERTY_STATUS_OPTIONS.find((s) => s.id === state.propertyStatus)?.label ?? '';
   const projectLabel =
     PROJECT_TYPE_OPTIONS.find((p) => p.id === state.projectType)?.label ?? '';
-  const timeline = BHK_PRESETS[state.bhk].timeline;
+  const timeline = activeTierSummary.timeline;
 
   const scopeSummary = [
+    { label: 'Selected Collection', value: `${tierConfig.name} (${tierConfig.subtitle})` },
     { label: 'Property Profile', value: `${BHK_PRESETS[state.bhk].label} ${propLabel}` },
     { label: 'Carpet Area', value: `${state.carpetArea.toLocaleString('en-IN')} sq. ft.` },
     { label: 'Location', value: locationDisplay },
@@ -882,29 +992,36 @@ export function calculateHomeBudget(state: PlannerState): EstimateOutput {
     ...(state.needDesignGuidance ? ['Pending on-site assessment for optional civil/MEP scope'] : []),
   ];
 
-  const selectedRoomLabels = breakdown.map((b) => b.label).join(', ');
+  const selectedRoomLabels = scaledBreakdown.map((b) => b.label).join(', ');
+  const tierComparisonLine = tierEstimates
+    .map((t) => `${t.name}: ${formatINRLakhs(t.total)}`)
+    .join(' | ');
 
   const summaryText = [
     `Hello NRB DESIGN, I completed the NRB Home Budget Planner and would like a consultation:`,
+    `• Selected Collection: ${tierConfig.name} (${tierConfig.subtitle})`,
     `• Home: ${BHK_PRESETS[state.bhk].label} ${propLabel} (${state.carpetArea} sq. ft.) in ${locationDisplay}`,
     `• Status / Type: ${statusLabel} · ${projectLabel}`,
     `• Selected Spaces & Works: ${selectedRoomLabels || 'Custom scope'}`,
     state.rooms.kitchen.enabled ? `• Kitchen Finish: ${kitchenFinishInfo.label} (${KITCHEN_SHAPE_INFO[state.rooms.kitchen.shape].label})` : '',
     svc.plumbing ? `• Plumbing Scope: ${state.plumbingWashrooms} washroom(s)` : '',
     state.needDesignGuidance ? `• Requested Guidance: Not sure about additional services — would like NRB DESIGN guidance.` : '',
-    `• Indicative Budget Estimate: ${formatINRFull(minTotal)} (${formatINRLakhs(minTotal)})`,
+    `• Tier Comparison: ${tierComparisonLine}`,
+    `• Indicative Budget Estimate (${tierConfig.name}): ${formatINRFull(minTotal)} (${formatINRLakhs(minTotal)})`,
   ]
     .filter(Boolean)
     .join('\n');
 
   return {
+    selectedTier,
     minTotal,
     maxTotal,
     timeline,
-    breakdown,
+    breakdown: scaledBreakdown,
     includedItems,
     excludedItems,
     scopeSummary,
     summaryText,
+    tierEstimates,
   };
 }

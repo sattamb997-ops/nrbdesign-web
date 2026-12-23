@@ -122,13 +122,19 @@ export function generateBudgetPdf(
   y += cardHeight + 8;
 
   // Indicative Total Highlight Box
+  const activeTierObj =
+    estimate.tierEstimates.find((t) => t.id === estimate.selectedTier) ?? estimate.tierEstimates[0];
   doc.setFillColor(...charcoal);
   doc.roundedRect(margin, y, contentWidth, 24, 2, 2, 'F');
 
   doc.setTextColor(...gold);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.text('INDICATIVE INVESTMENT ESTIMATE (EXCL. GST & LOOSE APPLIANCES)', margin + 6, y + 7);
+  doc.text(
+    `INDICATIVE ESTIMATE - ${activeTierObj.name.toUpperCase()} (EXCL. GST & LOOSE APPLIANCES)`,
+    margin + 6,
+    y + 7
+  );
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
@@ -147,7 +153,44 @@ export function generateBudgetPdf(
       : `${formatPdfLakhs(estimate.minTotal)} - ${formatPdfLakhs(estimate.maxTotal)}`;
   doc.text(totalLakhsDisplay, pageWidth - margin - 6, y + 16.5, { align: 'right' });
 
-  y += 33;
+  y += 28;
+
+  // Collection Tier Comparison Strip (Smart vs Signature vs Bespoke)
+  ensureSpace(24);
+  const gap = 3;
+  const tierCardW = (contentWidth - gap * 2) / 3;
+  estimate.tierEstimates.forEach((tier, idx) => {
+    const x = margin + idx * (tierCardW + gap);
+    const isSelected = tier.id === estimate.selectedTier;
+    doc.setFillColor(...(isSelected ? [243, 238, 232] as [number, number, number] : ivory));
+    doc.roundedRect(x, y, tierCardW, 18, 1.5, 1.5, 'F');
+    doc.setDrawColor(...(isSelected ? gold : lineColor));
+    doc.setLineWidth(isSelected ? 0.5 : 0.25);
+    doc.roundedRect(x, y, tierCardW, 18, 1.5, 1.5, 'S');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...mutedText);
+    doc.text(tier.name.toUpperCase() + (isSelected ? ' (SELECTED)' : ''), x + 3, y + 5.2);
+
+    doc.setFontSize(10);
+    doc.setTextColor(...darkText);
+    doc.text(formatPdfINR(tier.total), x + 3, y + 11.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...mutedText);
+    doc.text(
+      tier.diffFromSmart === 0
+        ? tier.subtitle
+        : `+${formatPdfLakhs(tier.diffFromSmart)} vs Smart`,
+      x + 3,
+      y + 15.6
+    );
+  });
+  doc.setLineWidth(0.2);
+
+  y += 25;
 
   // Scope & Room Breakdown Table
   doc.setTextColor(...darkText);
