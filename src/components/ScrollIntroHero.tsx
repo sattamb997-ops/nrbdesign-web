@@ -255,7 +255,10 @@ export const ScrollIntroHero: React.FC<ScrollIntroHeroProps> = ({
             </h1>
 
             <p className="text-sm sm:text-base text-stone-200/95 leading-relaxed max-w-md font-light">
-              Your design best friend. Thoughtfully planned residential interiors, bespoke cabinetry, and turnkey execution built around the way you live.
+              <span className="block font-['Playfair_Display',serif] text-2xl sm:text-3xl lg:text-[34px] font-medium leading-[1.12] tracking-tight text-white mb-2.5">
+                Your Design Best Friend.
+              </span>
+              Thoughtfully planned residential interiors, bespoke cabinetry, and turnkey execution built around the way you live.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
